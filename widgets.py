@@ -264,6 +264,11 @@ class NavItem(tk.Canvas):
         self._hover = value
         self._draw()
 
+    def set_hover(self, value: bool) -> None:
+        """外部清除残留悬停态（窗口被程序挪动时收不到 <Leave>）。"""
+        if self._hover != value:
+            self._set_hover(value)
+
     def set_active(self, active: bool) -> None:
         self._active = active
         self._draw()

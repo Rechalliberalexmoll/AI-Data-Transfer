@@ -78,6 +78,7 @@ class App(tk.Tk):
 
         self._build()
         theme.paint_titlebar(self)
+        self.bind("<Configure>", self._clear_stale_hover, add="+")
         self.after(100, self._drain_events)
 
     # ---------------- 窗口 ----------------
@@ -294,6 +295,14 @@ class App(tk.Tk):
         self.log.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(theme.px(10), 0))
 
     # ---------------- 侧栏 / 策略 ----------------
+    def _clear_stale_hover(self, _event=None) -> None:
+        """窗口被挪动/缩放时，指针可能已经不在原处，清掉残留的悬停高亮。"""
+        for item in self._nav.values():
+            item.set_hover(False)
+        if self._hover_row and self._hover_row in self.row_items:
+            self._retag(self._hover_row, False)
+            self._hover_row = None
+
     def _set_filter(self, key: str) -> None:
         self._filter = key
         for nav_key, item in self._nav.items():
