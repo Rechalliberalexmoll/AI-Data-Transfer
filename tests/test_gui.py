@@ -1,0 +1,102 @@
+"""GUI 冒烟测试（需要桌面环境，无显示时自动跳过）：python tests/test_gui.py"""
+from __future__ import annotations
+
+import queue
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import test_core  # noqa: E402
+from core import planner  # noqa: E402
+
+try:
+    import app as gui  # noqa: E402
+except ImportError as ex:  # pragma: no cover
+    print(f"[SKIP] 无法导入界面模块：{ex}")
+    sys.exit(0)
+
+
+def drain(window, expected: str) -> dict:
+    """处理事件队列里的消息，直到收到 expected 类型。"""
+    payload = {}
+    while not window.events.empty():
+        kind, data = window.events.get_nowait()
+        if kind == "log":
+            window._log(data)
+        elif kind == "plan":
+            window._apply_plan(data)
+            payload["plan"] = data
+        elif kind == "export_done":
+            payload["export"] = data
+        elif kind == "progress":
+            window.progress.configure(maximum=data[1], value=data[0])
+        elif kind == "error":
+            raise AssertionError(f"后台任务报错：{data}")
+        if kind == expected:
+            return payload
+    return payload
+
+
+def main() -> int:
+    try:
+        window = gui.App()
+    except Exception as ex:  # tkinter.TclError 等
+        print(f"[SKIP] 没有可用显示环境：{ex}")
+        return 0
+
+    failed = 0
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            archive = tmp_path / "export.zip"
+            test_core.build_export(archive)
+            out = tmp_path / "out"
+            out.mkdir()
+            test_core.legacy_file(out, "已更新的对话", [("user", "第一轮"), ("assistant", "回一")])
+
+            window.input_var.set(str(archive))
+            window.output_var.set(str(out))
+            window._scan_job(str(archive), out)
+            drain(window, "plan")
+
+            rows = window.tree.get_children()
+            assert len(rows) == 5, len(rows)
+            statuses = [window.tree.set(r, "status") for r in rows]
+            assert statuses.count("新增") == 4, statuses
+            assert statuses.count("已更新") == 1, statuses
+            assert window.strategy_var.get() == "只更新有变化的"
+            assert sum(1 for i in window.row_items.values() if i.selected) == 5
+            assert "已选 5/5" in window.status_var.get(), window.status_var.get()
+
+            # 取消勾选第一行（已更新的那条）后导出：其余 4 个写入，旧文件保持原样
+            first = rows[0]
+            window._toggle(first)
+            assert window.tree.set(first, "sel") == "", "取消勾选未生效"
+            window._export_job(planner.STRATEGY_OVERWRITE)
+            stats = drain(window, "export_done")["export"]
+            assert stats == {"written": 4, "skipped": 1}, stats
+            written_names = {p.name for p in out.glob("*.md")}
+            assert len(written_names) == 5, written_names
+            assert not (out / "已更新的对话.md").read_text(encoding="utf-8").startswith("<!--")
+
+            # 重新预扫描：写过的 4 个变成未变化，未处理的仍是已更新
+            window._scan_job(str(archive), out)
+            drain(window, "plan")
+            statuses = [window.tree.set(r, "status") for r in window.tree.get_children()]
+            assert statuses.count("未变化") == 4, statuses
+            assert statuses.count("已更新") == 1, statuses
+    except AssertionError as ex:
+        failed = 1
+        print(f"[FAIL] {ex}")
+    finally:
+        window.destroy()
+
+    print("[ OK ] GUI 扫描 / 勾选 / 导出 / 复扫" if not failed else "")
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main())

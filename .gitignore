@@ -1,9 +1,15 @@
-# Output
+# 输出
 markdown_output/
 
 # Python
 __pycache__/
 *.py[cod]
+.venv/
+
+# PyInstaller
+build/
+dist/
+*.spec
 
 # OS / editor
 .DS_Store
