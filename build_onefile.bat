@@ -34,14 +34,14 @@ if errorlevel 1 (
 echo [4/4] Building one-file exe...
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
-if exist ChatGPT-Data-Transfer.spec del /q ChatGPT-Data-Transfer.spec
+if exist AI-Data-Transfer.spec del /q AI-Data-Transfer.spec
 
 python -m PyInstaller ^
   --noconfirm ^
   --clean ^
   --onefile ^
   --windowed ^
-  --name ChatGPT-Data-Transfer ^
+  --name AI-Data-Transfer ^
   --icon "assets\icon.ico" ^
   --add-data "assets;assets" ^
   app.py
@@ -55,6 +55,6 @@ if errorlevel 1 (
 echo.
 echo ============================================
 echo  Build complete!
-echo  Output: dist\ChatGPT-Data-Transfer.exe
+echo  Output: dist\AI-Data-Transfer.exe
 echo ============================================
 pause

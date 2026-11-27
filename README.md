@@ -2,7 +2,7 @@
 
 把 **ChatGPT** 和 **DeepSeek** 官方数据导出里的会话批量转成一份份可读的 Markdown 文件。桌面小工具，选 zip 或文件夹 → 预扫描 → 导出，不联网、不上传，运行不需要安装任何第三方包。
 
-当前版本 **v0.3.2** ｜ 平台 Windows（源码可跨平台运行）｜ 运行时依赖：无（仅标准库）
+当前版本 **v0.3.3** ｜ 平台 Windows（源码可跨平台运行）｜ 运行时依赖：无（仅标准库）
 
 界面配色与控件参照 [Rayburst](https://github.com/AnInsomniacy/rayburst)：深紫灰底、淡紫强调色、圆角卡片、胶囊按钮，左侧条文带状态计数并可直接筛选。
 
@@ -29,7 +29,7 @@
 
 ## 下载即用
 
-到 [Releases](https://github.com/Rechalliberalexmoll/AI-Data-Transfer/releases) 下载 `ChatGPT-Data-Transfer.exe`，双击运行，免安装。
+到 [Releases](https://github.com/Rechalliberalexmoll/AI-Data-Transfer/releases) 下载 `AI-Data-Transfer.exe`，双击运行，免安装。
 
 ## 使用步骤
 
@@ -169,7 +169,7 @@ DeepSeek 额外带思考过程、附件与参考资料：
 ```bash
 python tests/test_core.py    # 两种来源的解析/渲染、重名分配、旧文件接管、三种策略
 python tests/test_gui.py     # 界面冒烟测试（扫描/筛选/悬停/勾选/导出/复扫，无显示环境自动跳过）
-build_onefile.bat            # 产出 dist\ChatGPT-Data-Transfer.exe
+build_onefile.bat            # 产出 dist\AI-Data-Transfer.exe
 ```
 
 ## 许可

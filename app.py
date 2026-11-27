@@ -20,7 +20,7 @@ import theme  # noqa: E402
 import widgets  # noqa: E402
 from core import planner, source  # noqa: E402
 
-APP_TITLE = "对话导出转换器"
+APP_TITLE = "AI 对话导出转换器"
 STATUS_TEXT = {
     planner.STATUS_NEW: "新增",
     planner.STATUS_UPDATED: "已更新",
