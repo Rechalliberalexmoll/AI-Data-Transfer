@@ -71,7 +71,35 @@ def main() -> int:
             assert sum(1 for i in window.row_items.values() if i.selected) == 5
             assert "已选 5/5" in window.status_var.get(), window.status_var.get()
 
+            # 收窄筛选：只看新增
+            window._set_filter(planner.STATUS_NEW)
+            assert len(window.tree.get_children()) == 4, len(window.tree.get_children())
+            assert window.export_btn._enabled, "有勾选项时导出按钮应可用"
+            window._set_filter(planner.STATUS_UNCHANGED)
+            assert len(window.tree.get_children()) == 0
+            assert window.empty_hint.winfo_manager() == "grid", "空状态下应显示提示"
+            window._set_filter(gui.FILTER_ALL)
+            assert len(window.tree.get_children()) == 5
+
+            # 行悬停会挂 hover 标记（配色靠 tag 叠在状态色之上）
+            window.update_idletasks()
+            first_row = window.tree.get_children()[0]
+            bbox = window.tree.bbox(first_row)
+            assert bbox, "表格行还没渲染出来"
+
+            class _Motion:
+                y = bbox[1] + bbox[3] // 2
+
+            window._on_tree_motion(_Motion())
+            window.update_idletasks()
+            hovered = window._hover_row
+            assert hovered == first_row, f"悬停行识别错误：{hovered}"
+            assert "hover" in window.tree.item(hovered, "tags"), window.tree.item(hovered, "tags")
+            window._on_tree_leave(None)
+            assert "hover" not in window.tree.item(hovered, "tags")
+
             # 取消勾选第一行（已更新的那条）后导出：其余 4 个写入，旧文件保持原样
+            rows = window.tree.get_children()  # 筛选重排过行，id 已刷新
             first = rows[0]
             window._toggle(first)
             assert window.tree.set(first, "sel") == "", "取消勾选未生效"

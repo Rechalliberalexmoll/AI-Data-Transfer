@@ -2,6 +2,8 @@
 
 把 ChatGPT 官方数据导出（zip）里的会话批量转成一份份可读的 Markdown 文件。桌面小工具，选 zip → 预扫描 → 导出，不联网、不上传，运行不需要安装任何第三方包。
 
+界面配色与控件参照 [Rayburst](https://github.com/AnInsomniacy/rayburst)：深紫灰底、淡紫强调色、圆角卡片、胶囊按钮，左侧条文带状态计数并可直接筛选。
+
 ![界面截图](docs/screenshot.png)
 
 导出的原始 JSON 嵌套很深、没法直接读；转换后一个会话一个 `.md`：会话标题作文件名、时间戳作小标题、`User` / `Assistant` 分段。
@@ -9,7 +11,7 @@
 ## 功能
 
 - **直接选导出 zip**：不用手动解压，也从 zip 里直接读；也支持选已解压目录或单个 `conversations*.json`。
-- **导出前预扫描**：列出每个会话的标题、消息数、目标文件名，并标出 **新增 / 已更新 / 未变化**（配色区分）。
+- **导出前预扫描**：列出每个会话的标题、消息数、目标文件名，并标出 **新增 / 已更新 / 未变化**（配色区分，左侧栏按状态计数、点击即筛选）。
 - **三种同名文件策略**：`只更新有变化的`（默认）/ `全部覆盖` / `只写新增的`；表格里还能逐条勾选，只想导其中几个也方便。
 - **进度与日志**：导出过程有进度条和逐条日志，结束后可一键打开输出目录。
 - **命令行同样可用**：`cli.py` 保留了无界面用法，方便脚本化。
@@ -93,6 +95,8 @@ python cli.py <导出zip或目录> [-o 输出目录] [-s changed|overwrite|new] 
 ```
 ├── app.py              # 图形界面（tkinter）
 ├── cli.py              # 命令行入口
+├── theme.py            # 配色与字体（参照 Rayburst，深色）
+├── widgets.py          # 自绘控件：圆角卡片 / 胶囊按钮 / 分段选择 / 进度条 / 细滚动条
 ├── core/
 │   ├── source.py       # 从 zip / 目录 / json 读会话
 │   ├── converter.py    # 会话 → Markdown 文本
@@ -107,7 +111,7 @@ python cli.py <导出zip或目录> [-o 输出目录] [-s changed|overwrite|new] 
 
 ```bash
 python tests/test_core.py    # 覆盖读取、重名分配、旧文件接管、三种策略
-python tests/test_gui.py     # 界面冒烟测试（无显示环境自动跳过）
+python tests/test_gui.py     # 界面冒烟测试（扫描/筛选/悬停/勾选/导出/复扫，无显示环境自动跳过）
 build_onefile.bat            # 产出 dist\ChatGPT-Data-Transfer.exe
 ```
 
