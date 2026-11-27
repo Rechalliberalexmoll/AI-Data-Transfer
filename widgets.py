@@ -295,6 +295,103 @@ class NavItem(tk.Canvas):
         del pad
 
 
+class MessageDialog(tk.Toplevel):
+    """跟随深色主题的模态对话框，替代系统原生 messagebox。"""
+
+    KINDS = {
+        "info": (theme.ACCENT, "i", theme.ON_ACCENT),
+        "question": (theme.ACCENT, "?", theme.ON_ACCENT),
+        "success": (theme.GREEN, "✓", "#10231A"),
+        "error": ("#E68C8C", "!", "#2B1414"),
+    }
+
+    def __init__(self, parent, title: str, message: str, detail: str = "", kind: str = "info",
+                 buttons: list[tuple[str, bool]] | None = None):
+        super().__init__(parent)
+        self.withdraw()
+        self.result: bool | None = None
+        self.title(title)
+        self.configure(bg=theme.BG_CARD)
+        self.resizable(False, False)
+        self.transient(parent)
+        buttons = buttons or [("好", True)]
+
+        body = tk.Frame(self, bg=theme.BG_CARD, padx=theme.px(22), pady=theme.px(18))
+        body.pack(fill="both", expand=True)
+
+        head = tk.Frame(body, bg=theme.BG_CARD)
+        head.pack(fill="x")
+        color, glyph, on_color = self.KINDS.get(kind, self.KINDS["info"])
+        badge = tk.Canvas(head, width=theme.px(34), height=theme.px(34), bg=theme.BG_CARD, highlightthickness=0)
+        badge.pack(side="left")
+        theme.rounded_rect(badge, 0, 0, theme.px(33), theme.px(33), theme.px(17), fill=color, outline="")
+        badge.create_text(theme.px(17), theme.px(17), text=glyph, fill=on_color, font=theme.font(12, "bold"))
+        tk.Label(
+            head, text=message, bg=theme.BG_CARD, fg=theme.TEXT_BRIGHT, font=theme.font(10),
+            justify="left", anchor="w", wraplength=theme.px(380),
+        ).pack(side="left", padx=(theme.px(14), 0), fill="x", expand=True)
+
+        if detail:
+            tk.Label(
+                body, text=detail, bg=theme.BG_CARD, fg=theme.TEXT_DIM, font=theme.font(9),
+                justify="left", anchor="w", wraplength=theme.px(470),
+            ).pack(fill="x", pady=(theme.px(12), 0))
+
+        row = tk.Frame(body, bg=theme.BG_CARD)
+        row.pack(fill="x", pady=(theme.px(18), 0))
+        for index, (label, value) in enumerate(buttons):
+            variant = "accent" if index == 0 else "ghost"
+            widgets_button = PillButton(row, label, command=lambda v=value: self._close(v), variant=variant)
+            widgets_button.pack(side="right", padx=(theme.px(8) if index else 0, 0))
+
+        self.bind("<Escape>", lambda _e: self._close(False if len(buttons) > 1 else True))
+        self.bind("<Return>", lambda _e: self._close(buttons[0][1]))
+        self.update_idletasks()
+        self._center(parent)
+        try:
+            theme.paint_titlebar(self)
+        except tk.TclError:
+            pass
+        self.deiconify()
+        self.grab_set()
+        self.focus_force()
+
+    def _center(self, parent) -> None:
+        self.update_idletasks()
+        width, height = self.winfo_reqwidth(), self.winfo_reqheight()
+        placed = False
+        if parent is not None:
+            try:
+                px, py = parent.winfo_rootx(), parent.winfo_rooty()
+                pw, ph = parent.winfo_width(), parent.winfo_height()
+                x = px + max(0, (pw - width) // 2)
+                y = py + max(0, (ph - height) // 3)
+                placed = True
+            except (tk.TclError, AttributeError):
+                placed = False
+        if not placed:
+            x = max(0, (self.winfo_screenwidth() - width) // 2)
+            y = max(0, (self.winfo_screenheight() - height) // 3)
+        self.geometry(f"{width}x{height}+{x}+{y}")
+
+    def _close(self, value: bool) -> None:
+        self.result = value
+        self.grab_release()
+        self.destroy()
+
+    @classmethod
+    def ask(cls, parent, message: str, detail: str = "", title: str = "确认",
+            yes: str = "是", no: str = "否") -> bool:
+        dialog = cls(parent, title, message, detail, "question", [(yes, True), (no, False)])
+        parent.wait_window(dialog)
+        return bool(dialog.result)
+
+    @classmethod
+    def show(cls, parent, message: str, detail: str = "", title: str = "提示", kind: str = "info") -> None:
+        dialog = cls(parent, title, message, detail, kind)
+        parent.wait_window(dialog)
+
+
 class ThinScroll(tk.Canvas):
     """细圆角滚动条（替代 ttk.Scrollbar，避免 clam 皮肤的白边）。"""
 

@@ -352,7 +352,9 @@ def test_strategies() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = _mixed_scenario(Path(tmp))
             stats = planner.write_items(result.items, strategy)
-            assert stats == want, (strategy, stats)
+            counts = {k: v for k, v in stats.items() if k != "bytes"}
+            assert counts == want, (strategy, counts)
+            assert stats["bytes"] > 0 or want["written"] == 0
 
 
 def test_overwrite_adds_fingerprint_to_legacy_file() -> None:
@@ -379,7 +381,8 @@ def test_deselected_items_are_untouched() -> None:
         for item in result.items:
             item.selected = item.title == "编辑过的对话"
         stats = planner.write_items(result.items, planner.STRATEGY_OVERWRITE)
-        assert stats == {"written": 1, "skipped": 4}, stats
+        assert (stats["written"], stats["skipped"]) == (1, 4), stats
+        assert stats["bytes"] > 0
         assert [p.name for p in out.glob("*.md")] == ["编辑过的对话.md"]
 
 

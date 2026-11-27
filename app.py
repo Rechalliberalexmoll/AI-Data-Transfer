@@ -12,7 +12,7 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, ttk
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -44,7 +44,7 @@ def open_in_explorer(path: Path) -> None:
         else:
             subprocess.Popen(["xdg-open", str(path)])
     except OSError as ex:
-        messagebox.showerror(APP_TITLE, f"打不开目录：{ex}")
+        widgets.MessageDialog.show(None, "打不开目录", str(ex), APP_TITLE, "error")
 
 
 def resource_path(name: str) -> Path:
@@ -343,7 +343,7 @@ class App(tk.Tk):
     def _open_output(self) -> None:
         target = self.output_var.get().strip()
         if not target:
-            messagebox.showinfo(APP_TITLE, "还没设置输出目录。")
+            widgets.MessageDialog.show(self, "还没设置输出目录", "先选一个输出目录，或者先做一次预扫描。", APP_TITLE, "info")
             return
         path = Path(target)
         path.mkdir(parents=True, exist_ok=True)
@@ -419,7 +419,7 @@ class App(tk.Tk):
         raw_input = self.input_var.get().strip()
         raw_output = self.output_var.get().strip()
         if not raw_input:
-            messagebox.showinfo(APP_TITLE, "先选择导出的 zip 或文件夹。")
+            widgets.MessageDialog.show(self, "先选择导出的 zip 或文件夹", "点「选 zip…」或「选文件夹…」指定数据来源。", APP_TITLE, "info")
             return None
         if not raw_output:
             raw_output = str(source.default_output_dir(raw_input))
@@ -460,16 +460,42 @@ class App(tk.Tk):
     def _start_export(self) -> None:
         if not self.plan or not self.row_items:
             return
-        self._run(self._export_job, self._current_strategy())
+        prepared = self._prepare()
+        if not prepared:
+            return
+        raw_input, out_dir = prepared
+        selection = {item.conv_id: item.selected for item in self.row_items.values()}
+        self._run(self._export_job, raw_input, out_dir, self._current_strategy(), selection, self.plan.out_dir)
 
-    def _export_job(self, strategy: str) -> None:
-        items = list(self.row_items.values())
+    def _export_job(self, raw_input: str, out_dir: Path, strategy: str, selection: dict, scanned_dir) -> None:
+        """导出前核对输出目录：预扫描之后改过目录就按新目录重新规划，避免写完落到旧路径。"""
+        items: list[planner.PlanItem]
+        if scanned_dir is None or Path(scanned_dir) != Path(out_dir):
+            self.events.put(("log", f"输出目录已变更，按 {out_dir} 重新规划 …"))
+            warnings: list[str] = []
+            plan = planner.plan(source.load(raw_input, warnings), out_dir, warnings)
+            for item in plan.items:
+                if item.conv_id in selection:
+                    item.selected = selection[item.conv_id]
+            for warning in warnings[:8]:
+                self.events.put(("log", f"[提示] {warning}"))
+            self.events.put(("plan", plan))
+            items = plan.items
+        else:
+            items = list(self.row_items.values())
 
         def report(done: int, total: int) -> None:
             self.events.put(("progress", (done, total)))
 
-        self.events.put(("log", f"开始导出（{planner.STRATEGY_LABELS[strategy]}）"))
+        statuses = {}
+        for item in items:
+            if item.selected:
+                statuses[item.status] = statuses.get(item.status, 0) + 1
+
+        self.events.put(("log", f"开始导出（{planner.STRATEGY_LABELS[strategy]}）→ {out_dir}"))
         stats = planner.write_items(items, strategy, on_progress=report)
+        stats["dir"] = str(out_dir)
+        stats["counts"] = statuses
         self.events.put(("export_done", stats))
 
     def _drain_events(self) -> None:
@@ -480,7 +506,7 @@ class App(tk.Tk):
                     self._log(payload)
                 elif kind == "error":
                     self._log(f"[错误] {payload}")
-                    messagebox.showerror(APP_TITLE, str(payload))
+                    widgets.MessageDialog.show(self, "处理失败", str(payload), APP_TITLE, "error")
                     self._finish_busy()
                 elif kind == "plan":
                     self._apply_plan(payload)
@@ -489,12 +515,8 @@ class App(tk.Tk):
                     done, total = payload
                     self.progress.configure(maximum=total, value=done)
                 elif kind == "export_done":
-                    self._log(f"完成：写入 {payload['written']}，跳过 {payload['skipped']}")
-                    self.status_var.set(f"导出完成：写入 {payload['written']} 个，跳过 {payload['skipped']} 个")
                     self._finish_busy()
-                    target = self.output_var.get().strip()
-                    if target and messagebox.askyesno(APP_TITLE, "导出完成，打开输出目录？"):
-                        open_in_explorer(Path(target))
+                    self._show_export_result(payload)
         except queue.Empty:
             pass
         self.after(100, self._drain_events)
@@ -542,6 +564,31 @@ class App(tk.Tk):
         else:
             self.empty_hint.grid()
         self._update_action_state()
+
+    def _show_export_result(self, stats: dict) -> None:
+        out_dir = stats.get("dir") or self.output_var.get().strip()
+        counts = stats.get("counts") or {}
+        written, skipped = stats["written"], stats["skipped"]
+        size_kb = stats.get("bytes", 0) / 1024
+        parts = []
+        for key in (planner.STATUS_NEW, planner.STATUS_UPDATED, planner.STATUS_UNCHANGED):
+            if counts.get(key):
+                parts.append(f"{STATUS_TEXT[key]} {counts[key]}")
+        breakdown = "、".join(parts) if parts else "无"
+        self.output_var.set(out_dir)
+        self.status_var.set(f"导出完成：写入 {written} 个，跳过 {skipped} 个")
+        self._log(f"完成：写入 {written} 个（{breakdown}），跳过 {skipped} 个，合计 {size_kb:.1f} KB → {out_dir}")
+
+        detail = f"写入 {written} 个文件（{breakdown}），跳过 {skipped} 个，合计 {size_kb:.1f} KB\n输出目录：{out_dir}"
+        if written == 0:
+            widgets.MessageDialog.show(
+                self, "这次没有写入任何文件",
+                detail + "\n\n当前策略跳过了全部文件。想覆盖已有文件请选「全部覆盖」，或检查勾选状态。",
+                APP_TITLE, "info",
+            )
+            return
+        if widgets.MessageDialog.ask(self, "导出完成，要打开输出目录吗？", detail, APP_TITLE, "打开", "关闭"):
+            open_in_explorer(Path(out_dir))
 
     def _finish_busy(self) -> None:
         self.busy = False

@@ -103,9 +103,11 @@ def main() -> int:
             first = rows[0]
             window._toggle(first)
             assert window.tree.set(first, "sel") == "", "取消勾选未生效"
-            window._export_job(planner.STRATEGY_OVERWRITE)
+            selection = {i.conv_id: i.selected for i in window.row_items.values()}
+            window._export_job(str(archive), out, planner.STRATEGY_OVERWRITE, selection, window.plan.out_dir)
             stats = drain(window, "export_done")["export"]
-            assert stats == {"written": 4, "skipped": 1}, stats
+            assert stats["written"] == 4 and stats["skipped"] == 1, stats
+            assert stats["bytes"] > 0 and stats["dir"] == str(out), stats
             written_names = {p.name for p in out.glob("*.md")}
             assert len(written_names) == 5, written_names
             assert not (out / "已更新的对话.md").read_text(encoding="utf-8").startswith("<!--")
@@ -116,6 +118,16 @@ def main() -> int:
             statuses = [window.tree.set(r, "status") for r in window.tree.get_children()]
             assert statuses.count("未变化") == 4, statuses
             assert statuses.count("已更新") == 1, statuses
+
+            # 预扫描之后改了输出目录：导出必须落到新目录，而不是扫描时的旧目录
+            stale_dir = window.plan.out_dir
+            new_out = tmp_path / "out_moved"
+            selection = {i.conv_id: i.selected for i in window.row_items.values()}
+            window._export_job(str(archive), new_out, planner.STRATEGY_OVERWRITE, selection, stale_dir)
+            stats = drain(window, "export_done")["export"]
+            assert stats["dir"] == str(new_out), stats
+            assert stats["written"] == 5, stats
+            assert len(list(new_out.glob("*.md"))) == 5, [p.name for p in new_out.glob("*.md")]
     except AssertionError as ex:
         failed = 1
         print(f"[FAIL] {ex}")

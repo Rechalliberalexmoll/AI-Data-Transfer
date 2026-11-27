@@ -40,6 +40,7 @@ class PlanItem:
 class Plan:
     items: list[PlanItem] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    out_dir: Path | None = None
 
     @property
     def counts(self) -> dict[str, int]:
@@ -71,6 +72,7 @@ def _read_fingerprint(path: Path) -> str:
 def plan(conversations: list[Conversation], out_dir: str | Path, warnings: list[str] | None = None) -> Plan:
     result = Plan(warnings=warnings if warnings is not None else [])
     out_dir = Path(out_dir)
+    result.out_dir = out_dir
     existing_files = sorted(out_dir.glob("*.md")) if out_dir.exists() else []
 
     bodies: dict[Path, str] = {}
@@ -163,7 +165,7 @@ def plan(conversations: list[Conversation], out_dir: str | Path, warnings: list[
 
 def write_items(items: list[PlanItem], strategy: str, on_progress=None) -> dict[str, int]:
     """按策略写入，返回 写入/跳过 数量。"""
-    written = skipped = 0
+    written = skipped = total_bytes = 0
     total = len(items)
     for index, item in enumerate(items, start=1):
         if not item.selected:
@@ -182,8 +184,10 @@ def write_items(items: list[PlanItem], strategy: str, on_progress=None) -> dict[
                 on_progress(index, total)
             continue
         item.target.parent.mkdir(parents=True, exist_ok=True)
-        item.target.write_text(item.text, encoding="utf-8", newline="\n")
+        payload = item.text.encode("utf-8")
+        item.target.write_bytes(payload)
+        total_bytes += len(payload)
         written += 1
         if on_progress:
             on_progress(index, total)
-    return {"written": written, "skipped": skipped}
+    return {"written": written, "skipped": skipped, "bytes": total_bytes}
