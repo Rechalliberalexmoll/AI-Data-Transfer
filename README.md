@@ -1,8 +1,10 @@
-# ChatGPT / DeepSeek 对话导出转换器
+# AI 对话导出转换器
 
 把 **ChatGPT** 和 **DeepSeek** 官方数据导出里的会话批量转成一份份可读的 Markdown 文件。桌面小工具，选 zip 或文件夹 → 预扫描 → 导出，不联网、不上传，运行不需要安装任何第三方包。
 
-界 面配色与控件参照 [Rayburst](https://github.com/AnInsomniacy/rayburst)：深紫灰底、淡紫强调色、圆角卡片、胶囊按钮，左侧条文带状态计数并可直接筛选。
+当前版本 **v0.3.2** ｜ 平台 Windows（源码可跨平台运行）｜ 运行时依赖：无（仅标准库）
+
+界面配色与控件参照 [Rayburst](https://github.com/AnInsomniacy/rayburst)：深紫灰底、淡紫强调色、圆角卡片、胶囊按钮，左侧条文带状态计数并可直接筛选。
 
 ![界面截图](docs/screenshot.png)
 
@@ -27,7 +29,7 @@
 
 ## 下载即用
 
-到 [Releases](https://github.com/Rechalliberalexmoll/ChatGPT-Data-Transfer/releases) 下载 `ChatGPT-Data-Transfer.exe`，双击运行，免安装。
+到 [Releases](https://github.com/Rechalliberalexmoll/AI-Data-Transfer/releases) 下载 `ChatGPT-Data-Transfer.exe`，双击运行，免安装。
 
 ## 使用步骤
 
@@ -149,6 +151,18 @@ DeepSeek 额外带思考过程、附件与参考资料：
 ├── tests/              # core 回归测试 + GUI 冒烟测试
 └── build_onefile.bat   # PyInstaller 单文件打包
 ```
+
+## 常见问题
+
+**某个 md 里只有一个问题、没有回答？** 那是原对话确实只有一轮提问（数据里消息数为 1）。如果回答位置显示「服务器繁忙，请稍后再试。」，是 DeepSeek 当时返回的占位提示，原样保留便于追溯。
+
+**导出提示成功，但打开目录是空的？** 两种情况：① 预扫描之后又改了「输出目录」——旧版本会把文件写进扫描时的目录；v0.3.2 起导出前会核对目录，不一致就按新目录重新规划（结果弹窗里也会写明实际路径与合计大小）。② 策略把文件全跳过了（比如选了「只写新增的」但文件都已存在），此时会提示「这次没有写入任何文件」。
+
+**两种来源的分支策略为什么不一样？** ChatGPT 导出没有"当前分支"的概念，`mapping` 里所有节点都会保留（编辑/重新生成的历史都在，需要自己挑）；DeepSeek 有 `current_message_id`，只导出当前生效的那条分支，放弃的分支只在日志里报数量。
+
+**支持拖拽吗？** 不做。拖拽在 tkinter 上要额外依赖（tkinterdnd2）且体验不稳，手动选 zip / 文件夹更可靠。
+
+**会联网吗？** 不会。整个程序只读本地文件、写本地 Markdown，没有任何网络请求。
 
 ## 测试与打包
 
