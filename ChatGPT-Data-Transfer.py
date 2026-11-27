@@ -42,7 +42,7 @@ def extract_message_text(message):
 
     return "\n".join(texts).strip()
 
-json_files = sorted(Path(INPUT_DIR).glob("conversations-*.json"))
+json_files = sorted(Path(INPUT_DIR).glob("conversations*.json"))
 
 print(f"找到 {len(json_files)} 个 conversation 文件")
 
