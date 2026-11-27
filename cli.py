@@ -20,8 +20,8 @@ STATUS_TEXT = {
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="把 ChatGPT 导出的会话 JSON 转换成 Markdown")
-    parser.add_argument("input", help="导出的 zip、已解压目录，或 conversations*.json")
+    parser = argparse.ArgumentParser(description="把 ChatGPT / DeepSeek 导出的会话数据转换成 Markdown")
+    parser.add_argument("input", help="ChatGPT 的 zip / 目录 / conversations*.json，或 DeepSeek 的导出目录")
     parser.add_argument("-o", "--output", help="输出目录（默认：zip 同级 / 目录下的 markdown_output）")
     parser.add_argument(
         "-s",

@@ -52,7 +52,7 @@ def main() -> int:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             archive = tmp_path / "export.zip"
-            test_core.build_export(archive)
+            test_core.build_chatgpt_export(archive)
             out = tmp_path / "out"
             out.mkdir()
             test_core.legacy_file(out, "已更新的对话", [("user", "第一轮"), ("assistant", "回一")])

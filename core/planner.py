@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import converter
+from .model import Conversation
 
 STATUS_NEW = "new"
 STATUS_UNCHANGED = "unchanged"
@@ -67,7 +68,7 @@ def _read_fingerprint(path: Path) -> str:
         return ""
 
 
-def plan(conversations: list[dict], out_dir: str | Path, warnings: list[str] | None = None) -> Plan:
+def plan(conversations: list[Conversation], out_dir: str | Path, warnings: list[str] | None = None) -> Plan:
     result = Plan(warnings=warnings if warnings is not None else [])
     out_dir = Path(out_dir)
     existing_files = sorted(out_dir.glob("*.md")) if out_dir.exists() else []
@@ -93,17 +94,16 @@ def plan(conversations: list[dict], out_dir: str | Path, warnings: list[str] | N
     claimed: set[Path] = set()
     ordered = sorted(
         conversations,
-        key=lambda c: (c.get("title") or "", c.get("create_time") or 0, c.get("id") or ""),
+        key=lambda c: (c.title or "", c.created, c.id),
     )
 
     for conv in ordered:
-        title = conv.get("title") or "Untitled"
-        conv_id = conv.get("id") or ""
-        messages = converter.conversation_messages(conv)
-        if not messages:
+        title = conv.title or "Untitled"
+        conv_id = conv.id
+        if not conv.messages:
             result.warnings.append(f"「{title}」没有可导出的消息，已跳过")
             continue
-        text = converter.render(conv, messages)
+        text = converter.render(conv)
         body = _norm(converter.strip_fingerprint(text))
 
         target = None
@@ -148,7 +148,7 @@ def plan(conversations: list[dict], out_dir: str | Path, warnings: list[str] | N
             PlanItem(
                 title=title,
                 conv_id=conv_id,
-                messages=len(messages),
+                messages=len(conv.messages),
                 filename=target.name,
                 status=status,
                 text=text,

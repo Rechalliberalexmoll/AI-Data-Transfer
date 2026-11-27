@@ -1,41 +1,68 @@
-"""从 ChatGPT 导出产物（zip / 已解压目录 / 单个 json）读取会话数据。"""
+"""读取官方导出：ChatGPT（conversations*.json）与 DeepSeek（<uuid>.json）。
+
+输入可以是 zip、已解压目录，或单个 json 文件；格式按内容自动识别。
+"""
 from __future__ import annotations
 
 import json
 import zipfile
 from pathlib import Path
 
-CONVERSATION_FILE_RE = "conversations*.json"
+from . import chatgpt, deepseek
+from .model import Conversation
+
+IGNORED_NAMES = {"user.json", "message_feedback.json", "shared_conversations.json"}
 
 
 class SourceError(Exception):
     """输入无法识别或不可读。"""
 
 
-def _parse_file(raw: bytes, label: str, warnings: list[str]) -> list[dict]:
-    try:
-        data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as ex:
-        warnings.append(f"{label}：不是有效的 UTF-8 JSON（{ex}）")
-        return []
-    if isinstance(data, dict):
-        data = [data]
-    if not isinstance(data, list):
-        warnings.append(f"{label}：顶层不是会话数组，已跳过")
-        return []
-    convs = [c for c in data if isinstance(c, dict)]
-    if len(convs) != len(data):
-        warnings.append(f"{label}：有 {len(data) - len(convs)} 条不是对象，已跳过")
-    return convs
+def _candidates(names: list[str]) -> list[str]:
+    """挑出可能是会话数据的 json：跳过附件目录、聊天记录 html、导出附属文件。"""
+    picked = []
+    for name in names:
+        if name.endswith("/"):
+            continue
+        parts = name.replace("\\", "/").split("/")
+        if any(part.endswith("_files") for part in parts[:-1]):
+            continue
+        base = parts[-1]
+        if not base.lower().endswith(".json") or base.lower() in IGNORED_NAMES:
+            continue
+        picked.append(name)
+    return picked
 
 
-def _matches(name: str) -> bool:
-    base = name.rsplit("/", 1)[-1].lower()
-    return base.startswith("conversations") and base.endswith(".json")
+def _load_blobs(blobs, warnings: list[str], origin: Path) -> list[Conversation]:
+    conversations: list[Conversation] = []
+    sources: dict[str, int] = {}
+    for label, raw in blobs:
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as ex:
+            warnings.append(f"{label}：不是有效的 UTF-8 JSON，已跳过（{ex}）")
+            continue
+        if chatgpt.looks_like(data):
+            parsed = chatgpt.parse_document(data, label, warnings)
+        elif deepseek.looks_like(data):
+            parsed = deepseek.parse_document(data, label, warnings)
+        else:
+            continue
+        for conversation in parsed:
+            sources[conversation.source] = sources.get(conversation.source, 0) + 1
+        conversations.extend(parsed)
+
+    if not conversations:
+        raise SourceError(
+            f"在 {origin.name} 里没找到可识别的会话数据。\n"
+            "支持：ChatGPT 导出的 conversations*.json（zip 或目录）、"
+            "DeepSeek 导出的 <会话id>.json（目录）。"
+        )
+    return conversations
 
 
-def load(source: str | Path, warnings: list[str] | None = None) -> list[dict]:
-    """读取所有 conversations*.json，返回会话对象列表。"""
+def load(source: str | Path, warnings: list[str] | None = None) -> list[Conversation]:
     warnings = warnings if warnings is not None else []
     path = Path(source)
 
@@ -43,27 +70,27 @@ def load(source: str | Path, warnings: list[str] | None = None) -> list[dict]:
         raise SourceError(f"路径不存在：{path}")
 
     if path.is_file() and zipfile.is_zipfile(path):
-        convs: list[dict] = []
         with zipfile.ZipFile(path) as zf:
-            names = sorted(n for n in zf.namelist() if _matches(n))
+            names = _candidates(zf.namelist())
             if not names:
-                raise SourceError("zip 里没有找到 conversations*.json，确认选的是 ChatGPT 数据导出包")
-            for name in names:
-                convs.extend(_parse_file(zf.read(name), name, warnings))
-        return convs
+                raise SourceError(f"{path.name} 里没有找到 conversations*.json 或会话 json")
+            blobs = [(name, zf.read(name)) for name in names]
+        return _load_blobs(blobs, warnings, path)
 
     if path.is_file():
-        if not _matches(path.name):
-            raise SourceError(f"不认识的文件：{path.name}（需要 conversations*.json 或导出 zip）")
-        return _parse_file(path.read_bytes(), path.name, warnings)
+        return _load_blobs([(path.name, path.read_bytes())], warnings, path)
 
-    files = sorted(path.rglob(CONVERSATION_FILE_RE))
-    if not files:
-        raise SourceError(f"目录里没有找到 {CONVERSATION_FILE_RE}：{path}")
-    convs = []
-    for f in files:
-        convs.extend(_parse_file(f.read_bytes(), str(f.relative_to(path)), warnings))
-    return convs
+    if path.is_dir():
+        files = [
+            f for f in sorted(path.rglob("*.json"))
+            if not any(part.endswith("_files") for part in f.relative_to(path).parts[:-1])
+        ]
+        if not files:
+            raise SourceError(f"目录里没有 json 文件：{path}")
+        blobs = [(str(f.relative_to(path)), f.read_bytes()) for f in files]
+        return _load_blobs(blobs, warnings, path)
+
+    raise SourceError(f"不支持的文件类型：{path}")
 
 
 def default_output_dir(source: str | Path) -> Path:

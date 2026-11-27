@@ -20,7 +20,7 @@ import theme  # noqa: E402
 import widgets  # noqa: E402
 from core import planner, source  # noqa: E402
 
-APP_TITLE = "ChatGPT 对话导出转换器"
+APP_TITLE = "对话导出转换器"
 STATUS_TEXT = {
     planner.STATUS_NEW: "新增",
     planner.STATUS_UPDATED: "已更新",
@@ -74,7 +74,7 @@ class App(tk.Tk):
         self.input_var = tk.StringVar()
         self.output_var = tk.StringVar()
         self.strategy_var = tk.StringVar(value=planner.STRATEGY_LABELS[planner.STRATEGY_CHANGED])
-        self.status_var = tk.StringVar(value="选择一个 ChatGPT 数据导出 zip 或已解压目录开始。")
+        self.status_var = tk.StringVar(value="选择一个 ChatGPT / DeepSeek 的导出 zip 或文件夹开始。")
 
         self._build()
         theme.paint_titlebar(self)
@@ -127,7 +127,7 @@ class App(tk.Tk):
         titles = tk.Frame(brand, bg=theme.BG_SIDEBAR)
         titles.pack(side="left", padx=(theme.px(10), 0))
         tk.Label(titles, text="对话导出", bg=theme.BG_SIDEBAR, fg=theme.TEXT_BRIGHT, font=theme.font(11, "bold"), anchor="w").pack(anchor="w")
-        tk.Label(titles, text="ChatGPT → Markdown", bg=theme.BG_SIDEBAR, fg=theme.TEXT_DIM, font=theme.font(8), anchor="w").pack(anchor="w")
+        tk.Label(titles, text="ChatGPT / DeepSeek", bg=theme.BG_SIDEBAR, fg=theme.TEXT_DIM, font=theme.font(8), anchor="w").pack(anchor="w")
 
         nav = tk.Frame(bar, bg=theme.BG_SIDEBAR)
         nav.grid(row=1, column=0, sticky="ew", padx=theme.px(10))
@@ -269,7 +269,7 @@ class App(tk.Tk):
         self._scroll.grid(row=0, column=1, sticky="ns", padx=(theme.px(6), 0))
 
         self.empty_hint = tk.Label(
-            table, text="还没有会话\n选好导出 zip 后点右上角「预扫描」", bg=theme.BG_CARD,
+            table, text="还没有会话\n选好导出 zip 或文件夹后点右上角「预扫描」", bg=theme.BG_CARD,
             fg=theme.TEXT_DIM, font=theme.font(10), justify="center",
         )
         self.empty_hint.grid(row=0, column=0, sticky="nsew")
@@ -311,8 +311,8 @@ class App(tk.Tk):
     # ---------------- 输入选择 ----------------
     def _pick_zip(self) -> None:
         chosen = filedialog.askopenfilename(
-            title="选择 ChatGPT 数据导出 zip",
-            filetypes=[("ChatGPT 导出包", "*.zip"), ("所有文件", "*.*")],
+            title="选择数据导出 zip",
+            filetypes=[("导出包", "*.zip"), ("所有文件", "*.*")],
         )
         if chosen:
             self.input_var.set(chosen)
@@ -440,7 +440,11 @@ class App(tk.Tk):
         self.events.put(("log", f"读取 {Path(raw_input).name}"))
         warnings: list[str] = []
         conversations = source.load(raw_input, warnings)
-        self.events.put(("log", f"读到 {len(conversations)} 个会话，正在比对 {out_dir} …"))
+        counts: dict[str, int] = {}
+        for conversation in conversations:
+            counts[conversation.source_label] = counts.get(conversation.source_label, 0) + 1
+        detail = "，".join(f"{name} {count}" for name, count in counts.items())
+        self.events.put(("log", f"读到 {len(conversations)} 个会话（{detail}），正在比对 {out_dir} …"))
         plan = planner.plan(conversations, out_dir, warnings)
         self.events.put(("plan", plan))
 
@@ -489,8 +493,11 @@ class App(tk.Tk):
     def _apply_plan(self, plan: planner.Plan) -> None:
         self.plan = plan
         self.row_items.clear()
-        for warning in plan.warnings:
+        for warning in plan.warnings[:8]:
             self._log(f"[提示] {warning}")
+        rest = len(plan.warnings) - 8
+        if rest > 0:
+            self._log(f"[提示] …另有 {rest} 条类似提示（放弃的分支 / 空会话），不再逐条列出")
         counts = plan.counts
         for key, label in self._chip_labels.items():
             label.configure(text=f"{counts[key]} {STATUS_TEXT[key]}")
